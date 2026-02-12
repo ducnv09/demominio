@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="DemoDoiTuong.Api/DemoDoiTuong.Api.csproj" />
+  <Project Path="DemoDoiTuong.Shared/DemoDoiTuong.Shared.csproj" />
+  <Project Path="DemoDoiTuong/DemoDoiTuong.csproj" />
+</Solution>

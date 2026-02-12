@@ -1,0 +1,462 @@
+@page "/doituong"
+@using DemoDoiTuong.Shared.DTOs
+@using DemoDoiTuong.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject IDoiTuongService DoiTuongService
+
+<PageTitle>Quản lý Đối tượng</PageTitle>
+
+<h3>Quản lý Đối tượng</h3>
+
+<div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <button class="btn btn-primary d-inline-flex align-items-center" @onclick="ShowAddModal">
+        <i class="bi bi-plus-lg me-2"></i>
+        <span>Thêm mới</span>
+    </button>
+    
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="input-group" style="max-width: 350px;">
+            <input type="text" class="form-control" placeholder="Tìm kiếm (tên, nhãn, mô tả)..." 
+                   @bind="searchText" />
+            <select class="form-select" style="max-width: 150px;" @bind="filterNhan">
+                <option value="">-- Lọc nhãn --</option>
+                @foreach (var nhan in availableNhans)
+                {
+                    <option value="@nhan">@nhan</option>
+                }
+            </select>
+        </div>
+        <button class="btn btn-outline-primary" @onclick="ApplyFilter" title="Lọc">
+            <i class="bi bi-funnel"></i> Lọc
+        </button>
+        <button class="btn btn-outline-secondary" @onclick="ClearFilter" title="Xóa bộ lọc">
+            <i class="bi bi-x-lg"></i> Xóa
+        </button>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <p>Đang tải...</p>
+}
+else if (pagedDoiTuongs == null || !pagedDoiTuongs.Any())
+{
+    <p>Không có dữ liệu.</p>
+}
+else
+{
+    <table class="table table-striped table-bordered">
+        <thead class="table-dark">
+            <tr>
+                <th>ID</th>
+                <th>Tên đối tượng</th>
+                <th>Nhãn</th>
+                <th>Mô tả</th>
+                <th>Màu nhãn</th>
+                <th>Ảnh đại diện</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in pagedDoiTuongs)
+            {
+                <tr>
+                    <td>@item.IdDoiTuong</td>
+                    <td>@item.TenDoiTuong</td>
+                    <td>@item.Nhan</td>
+                    <td>@item.MoTa</td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(item.MauNhan))
+                        {
+                            <span class="badge" style="background-color: @item.MauNhan">@item.MauNhan</span>
+                        }
+                    </td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(item.LinkAnhDaiDienMinio))
+                        {
+                            <img src="@item.LinkAnhDaiDienMinio" alt="Avatar" style="width: 50px; height: 50px; object-fit: cover;" />
+                        }
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-warning" @onclick="@(() => ShowEditModal(item))">
+                            Sửa
+                        </button>
+                        <button class="btn btn-sm btn-danger" @onclick="@(() => DeleteItem(item.IdDoiTuong))">
+                            Xóa
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    
+    <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span>Hiển thị</span>
+            <select class="form-select form-select-sm" style="width: auto;" @bind="pageSize" @oninput="OnPageSizeChanged">
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+            </select>
+            <span>/ trang</span>
+            <span class="ms-3 text-muted">
+                Tổng: @totalCount mục
+            </span>
+        </div>
+        
+        <nav>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                    <button class="page-link" @onclick="@(() => GoToPage(1))" disabled="@(currentPage <= 1)">
+                        <i class="bi bi-chevron-double-left"></i>
+                    </button>
+                </li>
+                <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                    <button class="page-link" @onclick="@(() => GoToPage(currentPage - 1))" disabled="@(currentPage <= 1)">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                </li>
+                
+                @foreach (var page in GetPageNumbers())
+                {
+                    <li class="page-item @(page == currentPage ? "active" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(page)">@(page)</button>
+                    </li>
+                }
+                
+                <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                    <button class="page-link" @onclick="@(() => GoToPage(currentPage + 1))" disabled="@(currentPage >= totalPages)">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </li>
+                <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                    <button class="page-link" @onclick="@(() => GoToPage(totalPages))" disabled="@(currentPage >= totalPages)">
+                        <i class="bi bi-chevron-double-right"></i>
+                    </button>
+                </li>
+            </ul>
+        </nav>
+        
+        <div class="text-muted">
+            Trang @currentPage / @totalPages
+        </div>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isEdit ? "Cập nhật đối tượng" : "Thêm đối tượng mới")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Tên đối tượng</label>
+                        <input type="text" class="form-control" @bind="formModel.TenDoiTuong" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nhãn</label>
+                        <input type="text" class="form-control" @bind="formModel.Nhan" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Mô tả</label>
+                        <textarea class="form-control" @bind="formModel.MoTa"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Màu nhãn</label>
+                        <input type="color" class="form-control form-control-color" @bind="formModel.MauNhan" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Link ảnh đại diện</label>
+                        <input type="text" class="form-control" @bind="formModel.LinkAnhDaiDienMinio" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Đóng</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveItem">
+                        @(isEdit ? "Cập nhật" : "Thêm")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success") mt-3">
+        @message
+    </div>
+}
+
+@code {
+    private List<DoiTuongDto>? doiTuongs;
+    private List<DoiTuongDto> filteredList = new();
+    private List<DoiTuongDto> pagedDoiTuongs = new();
+    private bool isLoading = true;
+    private bool showModal = false;
+    private bool isEdit = false;
+    private int editId = 0;
+    private string message = "";
+    private bool isError = false;
+
+    private string searchText = "";
+    private string filterNhan = "";
+    private List<string> availableNhans = new();
+
+    private int pageSize = 10;
+    private int currentPage = 1;
+    private int totalPages = 1;
+    private int totalCount = 0;
+
+    private FormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            doiTuongs = await DoiTuongService.GetAllAsync();
+            UpdateAvailableNhans();
+            ApplyFilterInternal();
+        }
+        catch (Exception ex)
+        {
+            message = $"Lỗi tải dữ liệu: {ex.Message}";
+            isError = true;
+        }
+        isLoading = false;
+    }
+
+    private void UpdateAvailableNhans()
+    {
+        if (doiTuongs != null)
+        {
+            availableNhans = doiTuongs
+                .Where(x => !string.IsNullOrEmpty(x.Nhan))
+                .Select(x => x.Nhan!)
+                .Distinct()
+                .OrderBy(x => x)
+                .ToList();
+        }
+    }
+
+    private void ApplyFilterInternal()
+    {
+        if (doiTuongs == null)
+        {
+            filteredList = new List<DoiTuongDto>();
+            pagedDoiTuongs = new List<DoiTuongDto>();
+            totalCount = 0;
+            totalPages = 1;
+            return;
+        }
+
+        var result = doiTuongs.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            var search = searchText.ToLower();
+            result = result.Where(x =>
+                (x.TenDoiTuong?.ToLower().Contains(search) ?? false) ||
+                (x.Nhan?.ToLower().Contains(search) ?? false) ||
+                (x.MoTa?.ToLower().Contains(search) ?? false));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filterNhan))
+        {
+            result = result.Where(x => x.Nhan == filterNhan);
+        }
+
+        filteredList = result.ToList();
+        totalCount = filteredList.Count;
+        totalPages = totalCount == 0 ? 1 : (int)Math.Ceiling((double)totalCount / pageSize);
+        
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        pagedDoiTuongs = filteredList
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+    }
+
+    private void ApplyFilter()
+    {
+        currentPage = 1;
+        ApplyFilterInternal();
+        StateHasChanged();
+    }
+
+    private void ClearFilter()
+    {
+        searchText = "";
+        filterNhan = "";
+        currentPage = 1;
+        ApplyFilterInternal();
+        StateHasChanged();
+    }
+
+    private void OnPageSizeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int newSize))
+        {
+            pageSize = newSize;
+            currentPage = 1;
+            ApplyFilterInternal();
+            StateHasChanged();
+        }
+    }
+
+    private void GoToPage(int page)
+    {
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
+            ApplyFilterInternal();
+            StateHasChanged();
+        }
+    }
+
+    private IEnumerable<int> GetPageNumbers()
+    {
+        const int maxButtons = 5;
+        int start = Math.Max(1, currentPage - maxButtons / 2);
+        int end = Math.Min(totalPages, start + maxButtons - 1);
+        if (end - start + 1 < maxButtons)
+        {
+            start = Math.Max(1, end - maxButtons + 1);
+        }
+        return Enumerable.Range(start, end - start + 1);
+    }
+
+    private void ShowAddModal()
+    {
+        formModel = new FormModel();
+        isEdit = false;
+        showModal = true;
+        message = "";
+    }
+
+    private void ShowEditModal(DoiTuongDto item)
+    {
+        formModel = new FormModel
+        {
+            TenDoiTuong = item.TenDoiTuong,
+            Nhan = item.Nhan,
+            MoTa = item.MoTa,
+            MauNhan = item.MauNhan,
+            LinkAnhDaiDienMinio = item.LinkAnhDaiDienMinio
+        };
+        editId = item.IdDoiTuong;
+        isEdit = true;
+        showModal = true;
+        message = "";
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+    private async Task SaveItem()
+    {
+        try
+        {
+            if (isEdit)
+            {
+                var updateDto = new UpdateDoiTuongDto
+                {
+                    TenDoiTuong = formModel.TenDoiTuong,
+                    Nhan = formModel.Nhan,
+                    MoTa = formModel.MoTa,
+                    MauNhan = formModel.MauNhan,
+                    LinkAnhDaiDienMinio = formModel.LinkAnhDaiDienMinio
+                };
+                var result = await DoiTuongService.UpdateAsync(editId, updateDto);
+                if (result != null)
+                {
+                    message = "Cập nhật thành công!";
+                    isError = false;
+                }
+                else
+                {
+                    message = "Cập nhật thất bại!";
+                    isError = true;
+                }
+            }
+            else
+            {
+                var createDto = new CreateDoiTuongDto
+                {
+                    TenDoiTuong = formModel.TenDoiTuong,
+                    Nhan = formModel.Nhan,
+                    MoTa = formModel.MoTa,
+                    MauNhan = formModel.MauNhan,
+                    LinkAnhDaiDienMinio = formModel.LinkAnhDaiDienMinio
+                };
+                var result = await DoiTuongService.CreateAsync(createDto);
+                if (result != null)
+                {
+                    message = "Thêm mới thành công!";
+                    isError = false;
+                }
+                else
+                {
+                    message = "Thêm mới thất bại!";
+                    isError = true;
+                }
+            }
+
+            showModal = false;
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            message = $"Lỗi: {ex.Message}";
+            isError = true;
+        }
+    }
+
+    private async Task DeleteItem(int id)
+    {
+        try
+        {
+            var result = await DoiTuongService.DeleteAsync(id);
+            if (result)
+            {
+                message = "Xóa thành công!";
+                isError = false;
+                await LoadData();
+            }
+            else
+            {
+                message = "Xóa thất bại!";
+                isError = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            message = $"Lỗi: {ex.Message}";
+            isError = true;
+        }
+    }
+
+    private class FormModel
+    {
+        public string? TenDoiTuong { get; set; }
+        public string? Nhan { get; set; }
+        public string? MoTa { get; set; }
+        public string? MauNhan { get; set; } = "#000000";
+        public string? LinkAnhDaiDienMinio { get; set; }
+    }
+}

@@ -1,0 +1,165 @@
+@page "/"
+@using DemoDoiTuong.Pages.Components
+@using DemoDoiTuong.Shared.DTOs
+@using DemoDoiTuong.Services
+@inject IDoiTuongService DoiTuongService
+@inject IJSRuntime JSRuntime
+
+<div class="p-2 d-flex flex-column overflow-hidden h-100"
+     style="padding-bottom: 2rem !important">
+    <div class="row m-0 flex-grow-1 overflow-hidden p-2 rounded"
+         style="background-color: #D1E3F3;">
+        <!-- Live Video Section -->
+        <div class="col-9 d-flex flex-column justify-content-between position-relative h-100 p-0 pe-2">
+            <!-- Video Container -->
+            <div class="w-100 d-flex align-items-center justify-content-center bg-black overflow-hidden position-relative" style="height: 92%;">
+                <!-- <video src="videos/video1.mp4" 
+                       style="width: 100%; height: 100%; object-fit: contain;" 
+                       autoplay
+                       loop>
+                    Your browser does not support the video tag.
+                </video> -->
+                <video id="camera-video" 
+                       style="width: 100%; height: 100%; object-fit: contain;" 
+                       autoplay
+                       playsinline>
+                </video>
+            </div>
+            
+            <!-- Custom Controls Bar -->
+            <div class="w-100 d-flex align-items-center justify-content-between" style="height: 8%;">
+                 <!-- Left Controls: Stop, Pause, Slider -->
+                 <div class="d-flex align-items-center gap-2 flex-grow-1">
+                     <i class="bi bi-stop-circle text-danger fs-4 cursor-pointer" title="Dừng"></i>
+                     <i class="bi bi-pause-circle fs-4 cursor-pointer" style="color: #fd7e14;" title="Tạm dừng"></i> <!-- Orange color -->
+                     <!-- Slider style customization to match image -->
+                     <input type="range" class="form-range" style="border: none">
+                 </div>
+                 
+                 <!-- Right Controls: Toggle Label -->
+                 <div>
+                     <button class="btn btn-sm d-flex align-items-center justify-content-center gap-2 px-3 fw-bold ms-2" 
+                            style="@(isLabelHidden ? "background-color: #1775C2; color: white; border: 1px solid #1775C2;" : "border: 1px solid #1775C2; color: #dc3545; background-color: transparent;") border-radius: 6px; width: 8rem"
+                             @onclick="ToggleLabel">
+                         <i class="bi @(isLabelHidden ? "bi-eye" : "bi-eye-slash")"></i> 
+                         @(isLabelHidden ? "Hiện Nhãn" : "Ẩn Nhãn")
+                     </button>
+                 </div>
+            </div>
+        </div>
+
+         <!-- Sidebar List Section -->
+         <div class="col-3 p-0 d-flex flex-column border-start">
+             <div class="d-flex border-bottom">
+                 <div class="@GetTabClass(0)" @onclick="() => SetActiveTab(0)">
+                     DANH SÁCH HIỆN TẠI
+                 </div>
+                 <div class="@GetTabClass(1)" @onclick="() => SetActiveTab(1)">
+                     TẤT CẢ ĐỐI TƯỢNG
+                 </div>
+             </div>
+             
+             <div class="flex-grow-1 overflow-auto p-2" style="background-color: #f2f4f6;"> <!-- Changed bg to light gray for contrast -->
+                 @{ int index = 1; }
+                 @foreach (var item in DisplayedObjects)
+                 {
+                    <div class="card mb-2 border-0 rounded-3 object-card" 
+                         style="box-shadow: 0 4px 3px rgb(0 0 0 / 32%); cursor: pointer;"
+                         @onclick="() => SelectObject(item)">
+                         <div class="py-2 d-flex align-items-center">
+                             <!-- Index -->
+                             <div class="fw-bold text-dark ms-2" style="min-width: 25px;">
+                                 @(index++)
+                             </div>
+                             
+                             <!-- Image -->
+                             <div class="mx-3">
+                                <img src="@(string.IsNullOrEmpty(item.LinkAnhDaiDienMinio) ? "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3"
+                                                                                : item.LinkAnhDaiDienMinio)"
+                                      class="shadow-sm" 
+                                      style="width: 90px; height: 65px; object-fit: cover;" />
+                             </div>
+                             
+                             <!-- Content Grid -->
+                             <div class="flex-grow-1 d-flex align-items-center justify-content-between pe-3">
+                                 <div class="fw-bold text-dark lh-sm me-2" style="font-size: 0.95rem;">
+                                     @item.TenDoiTuong
+                                 </div>
+                                 <div class="fw-bold text-dark text-nowrap" style="font-size: 0.95rem;">
+                                     @item.Nhan
+                                 </div>
+                             </div>
+                         </div>
+                     </div>
+                 }
+             </div>
+             
+             <div class="border-top p-2 bg-light d-flex align-items-center gap-2" style="font-size: 0.9rem;">
+                 <i class="bi bi-crosshair text-danger"></i>
+                 <span class="fw-bold">Số lượng: <span class="text-primary">@DisplayedObjects.Count.ToString("D2")</span> đối tượng</span>
+             </div>
+         </div>
+    </div>
+</div>
+
+<ChiTietDoiTuongDialog @ref="detailsDialog" />
+
+@code {
+    private bool isLabelHidden = false;
+    private int activeTab = 0; // 0 for "DANH SÁCH HIỆN TẠI", 1 for "TẤT CẢ ĐỐI TƯỢNG"
+    private ChiTietDoiTuongDialog detailsDialog;
+
+    private List<DoiTuongDto> currentObjects = new List<DoiTuongDto>();
+    private List<DoiTuongDto> allObjects = new List<DoiTuongDto>();
+    private List<DoiTuongDto> DisplayedObjects => activeTab == 0 ? currentObjects : allObjects;
+
+    protected override void OnInitialized()
+    {
+        // Mock data using DoiTuongDto
+        currentObjects = new List<DoiTuongDto>
+        {
+            new DoiTuongDto { IdDoiTuong = 1, TenDoiTuong = "Hệ thống tên lửa Pantsir", Nhan = "Pantsir", LinkAnhDaiDienMinio = "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3", MoTa = "Hệ thống tên lửa pháo phòng không Pantsir-S1." },
+            new DoiTuongDto { IdDoiTuong = 2, TenDoiTuong = "Xe tăng T-90", Nhan = "T-90", LinkAnhDaiDienMinio = "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3", MoTa = "Xe tăng chiến đấu chủ lực T-90 của Nga." }
+        };
+
+        allObjects = new List<DoiTuongDto>
+        {
+            new DoiTuongDto { IdDoiTuong = 1, TenDoiTuong = "Hệ thống tên lửa Pantsir", Nhan = "Pantsir", LinkAnhDaiDienMinio = "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3", MoTa = "Hệ thống tên lửa pháo phòng không Pantsir-S1." },
+            new DoiTuongDto { IdDoiTuong = 2, TenDoiTuong = "Xe tăng T-90", Nhan = "T-90", LinkAnhDaiDienMinio = "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3", MoTa = "Xe tăng chiến đấu chủ lực T-90 của Nga." },
+            new DoiTuongDto { IdDoiTuong = 3, TenDoiTuong = "Máy bay chiến đấu Su-35", Nhan = "Su-35", LinkAnhDaiDienMinio = "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3", MoTa = "Máy bay tiêm kích đa năng Su-35." },
+            new DoiTuongDto { IdDoiTuong = 4, TenDoiTuong = "Tàu chiến Đề án 11356", Nhan = "Ship", LinkAnhDaiDienMinio = "https://tse2.mm.bing.net/th/id/OIP.FCSETtBAmXQUwNJrzEogxQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3", MoTa = "Tàu hộ vệ tên lửa lớp Admiral Grigorovich." }
+        };
+    }
+
+    private void SetActiveTab(int tabIndex)
+    {
+        activeTab = tabIndex;
+    }
+
+    private void SelectObject(DoiTuongDto item)
+    {
+        detailsDialog.Show(item);
+    }
+
+    private string GetTabClass(int tabIndex)
+    {
+        if (activeTab == tabIndex)
+        {
+            return "nav-tab-custom active-tab";
+        }
+        return "nav-tab-custom inactive-tab";
+    }
+
+    private void ToggleLabel()
+    {
+        isLabelHidden = !isLabelHidden;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("startCamera", "camera-video");
+        }
+    }
+}

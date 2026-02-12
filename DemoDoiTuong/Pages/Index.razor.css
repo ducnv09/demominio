@@ -1,0 +1,48 @@
+﻿.ds-content-wrapper {
+    /* Existing content if any, preserve it? */
+}
+
+.nav-tab-custom {
+    transition: all 0.3s ease;
+    cursor: pointer;
+    flex-grow: 1;
+    text-align: center;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    font-weight: bold;
+    user-select: none;
+}
+
+.nav-tab-custom:hover {
+    background-color: #e9ecef !important;
+    color: #0d6efd !important;
+}
+
+.nav-tab-custom.active-tab {
+    background-color: #0d6efd !important;
+    color: white !important;
+}
+
+.nav-tab-custom.active-tab:hover {
+    background-color: #0b5ed7 !important;
+    color: white !important;
+}
+
+.nav-tab-custom.inactive-tab {
+    background-color: #f8f9fa;
+    color: #6c757d;
+}
+
+/* Object Card Hover Effect */
+.object-card {
+    transition: all 0.2s ease-in-out;
+    /* border: 1px solid transparent !important; */
+    /* Prevent layout shift on hover border */
+}
+
+.object-card:hover {
+    background-color: #cfe2ff !important;
+    /* border: 1px solid #9ec5fe !important; */
+    transform: translateY(-2px);
+    /* Slight lift effect */
+}

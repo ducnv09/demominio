@@ -1,0 +1,277 @@
+﻿@page "/filemanager"
+@using DemoDoiTuong.Services
+@using DemoDoiTuong.Shared.DTOs
+@inject IMinioService MinioService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>File Manager</PageTitle>
+
+<div class="container mt-4">
+    <h2 class="mb-4">File Manager với MinIO</h2>
+
+    <!-- Upload Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5>Upload File</h5>
+        </div>
+        <div class="card-body">
+            <div class="mb-3">
+                <InputFile OnChange="HandleFileSelected" class="form-control" multiple />
+            </div>
+
+            @if (isUploading)
+            {
+                <div class="alert alert-info">
+                    <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                    Đang upload...
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(uploadMessage))
+            {
+                <div class="alert @(uploadSuccess ? "alert-success" : "alert-danger")">
+                    @uploadMessage
+                </div>
+            }
+
+            <button class="btn btn-primary" @onclick="UploadFiles" disabled="@(selectedFiles.Count == 0 || isUploading)">
+                <i class="bi bi-upload"></i> Upload (@selectedFiles.Count file(s))
+            </button>
+        </div>
+    </div>
+
+    <!-- Files List -->
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Danh sách File (Bucket: files)</h5>
+            <button class="btn btn-sm btn-outline-primary" @onclick="LoadFiles">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+        <div class="card-body">
+            @if (isLoading)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border" role="status"></div>
+                    <p class="mt-2">Đang tải...</p>
+                </div>
+            }
+            else if (files == null || files.Count == 0)
+            {
+                <div class="alert alert-info">
+                    Chưa có file nào. Hãy upload file đầu tiên!
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Tên File</th>
+                                <th>Kích thước</th>
+                                <th>Ngày sửa</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var file in files)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <i class="bi bi-file-earmark text-primary"></i>
+                                            @file.Name
+                                        </div>
+                                    </td>
+                                    <td>@FormatSize(file.Size)</td>
+                                    <td>@file.LastModified?.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>
+                                        <div class="btn-group" role="group">
+                                            <a href="https://localhost:5000/api/minio/buckets/files/files/@file.Name/download" target="_blank" class="btn btn-sm btn-success">
+                                                 <i class="bi bi-download"></i> Download
+                                            </a>
+                                            <button class="btn btn-sm btn-info" @onclick="() => GetShareableLink(file.Name)">
+                                                <i class="bi bi-link-45deg"></i> Link
+                                            </button>
+                                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteFile(file.Name)">
+                                                <i class="bi bi-trash"></i> Xóa
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(shareableLink))
+    {
+        <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Link chia sẻ</h5>
+                        <button type="button" class="btn-close" @onclick="() => shareableLink = null"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="input-group">
+                            <input type="text" class="form-control" value="@shareableLink" readonly />
+                            <button class="btn btn-outline-secondary" @onclick="CopyToClipboard">
+                                <i class="bi bi-clipboard"></i> Copy
+                            </button>
+                        </div>
+                        <small class="text-muted">Link có hiệu lực trong 1 giờ</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<IBrowserFile> selectedFiles = new();
+    private List<FileDto> files = new();
+    private bool isLoading = false;
+    private bool isUploading = false;
+    private string? uploadMessage;
+    private bool uploadSuccess;
+    private string? shareableLink;
+    private const string BucketName = "files"; // Default bucket
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadFiles();
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        try 
+        {
+            selectedFiles = e.GetMultipleFiles(10).ToList();
+            uploadMessage = null;
+        }
+        catch (Exception ex)
+        {
+             uploadMessage = $"Lỗi chọn file: {ex.Message}";
+        }
+    }
+
+    private async Task UploadFiles()
+    {
+        if (selectedFiles.Count == 0) return;
+
+        isUploading = true;
+        uploadMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            foreach (var file in selectedFiles)
+            {
+               try 
+               {
+                   await MinioService.UploadFileAsync(BucketName, file);
+                   uploadMessage = $"Upload thành công: {file.Name}";
+                   uploadSuccess = true;
+               }
+               catch (Exception ex)
+               {
+                    uploadMessage = $"Upload thất bại {file.Name}: {ex.Message}";
+                    uploadSuccess = false;
+                    break;
+               }
+            }
+
+            selectedFiles.Clear();
+            await LoadFiles();
+        }
+        catch (Exception ex)
+        {
+            uploadMessage = $"Lỗi: {ex.Message}";
+            uploadSuccess = false;
+        }
+        finally
+        {
+            isUploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadFiles()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            files = await MinioService.GetFilesAsync(BucketName);
+        }
+        catch (Exception ex) 
+        {
+             Console.WriteLine($"Error loading files: {ex.Message}");
+             files = new List<FileDto>();
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+
+    private async Task GetShareableLink(string fileName)
+    {
+        try 
+        {
+            shareableLink = await MinioService.GetPresignedUrlAsync(BucketName, fileName);
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Không thể lấy link: {ex.Message}");
+        }
+    }
+
+    private async Task CopyToClipboard()
+    {
+        if (!string.IsNullOrEmpty(shareableLink))
+        {
+            await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", shareableLink);
+        }
+    }
+
+    private async Task DeleteFile(string fileName)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Bạn có chắc muốn xóa file '{fileName}'?");
+
+        if (confirmed)
+        {
+            try 
+            {
+                await MinioService.DeleteFileAsync(BucketName, fileName);
+                await LoadFiles();
+            }
+            catch (Exception ex)
+            {
+                 await JSRuntime.InvokeVoidAsync("alert", $"Xóa thất bại: {ex.Message}");
+            }
+        }
+    }
+    
+    private string FormatSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB", "TB" };
+        int order = 0;
+        double len = bytes;
+        while (len >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            len = len / 1024;
+        }
+        return $"{len:0.##} {sizes[order]}";
+    }
+}

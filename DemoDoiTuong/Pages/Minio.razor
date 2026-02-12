@@ -1,0 +1,844 @@
+@page "/minio"
+@using DemoDoiTuong.Shared.DTOs
+@using DemoDoiTuong.Services
+@using System.IO
+@inject IMinioService MinioService
+@inject IJSRuntime JSRuntime
+@inject Blazored.Toast.Services.IToastService ToastService
+
+<div class="container-fluid h-100 p-0 d-flex flex-column">
+    <div class="row m-0 h-100 overflow-hidden">
+        <!-- Bucket List -->
+        <div class="col-md-3 border-end h-100 overflow-auto bg-light p-0">
+            <div class="p-3 border-bottom bg-white sticky-top d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold text-primary">Buckets</h5>
+                 <button class="btn btn-sm btn-outline-primary" @onclick="() => ShowCreateModal = true">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+            </div>
+            @if (Buckets == null)
+            {
+                <div class="p-3 text-center">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="list-group list-group-flush">
+                    @foreach (var bucket in Buckets)
+                    {
+                        <div class="list-group-item list-group-item-action border-0 d-flex justify-content-between align-items-center @(SelectedBucket == bucket.Name ? "active" : "")"
+                             style="cursor: pointer;"
+                             @onclick="() => SelectBucket(bucket.Name)">
+                            
+                            <div class="d-flex flex-column" style="overflow: hidden;">
+                                <div class="d-flex align-items-center gap-2">
+                                     <i class="bi bi-bucket"></i>
+                                     <span class="text-truncate">@bucket.Name</span>
+                                </div>
+                                <small class="text-muted d-block" style="@(SelectedBucket == bucket.Name ? "color: rgba(255,255,255,0.8) !important" : "")">
+                                    @bucket.CreationDate.ToString("dd/MM/yyyy")
+                                </small>
+                            </div>
+                            
+                            <div class="d-flex" style="gap: 5px;">
+                                <button class="btn btn-sm btn-link p-0 @(SelectedBucket == bucket.Name ? "text-white" : "text-primary")" 
+                                        style="z-index: 10;"
+                                        title="Rename"
+                                        @onclick:stopPropagation="true"
+                                        @onclick="() => OpenRenameModal(bucket.Name)">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn btn-sm btn-link p-0 @(SelectedBucket == bucket.Name ? "text-white" : "text-danger")" 
+                                        style="z-index: 10;"
+                                        title="Delete"
+                                        @onclick:stopPropagation="true"
+                                        @onclick="() => DeleteBucket(bucket.Name)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- File List -->
+        <div class="col-md-9 h-100 overflow-auto p-0 bg-white">
+            <div class="p-3 border-bottom sticky-top bg-white d-flex align-items-center justify-content-between">
+                <div class="d-flex flex-column gap-2">
+                    <h5 class="mb-0 fw-bold">
+                        Files in <span class="text-primary">@SelectedBucket</span>
+                    </h5>
+                    @if (Files != null)
+                    {
+                        <span class="badge bg-secondary" style="width: fit-content">@Files.Count items</span>
+                    }
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                     <button class="btn btn-sm btn-outline-primary" @onclick="() => ShowCreateFolderModal = true">
+                        <i class="bi bi-folder-plus"></i> Create Folder
+                    </button>
+                     <InputFile OnChange="@UploadMultipleFiles" multiple class="d-none" id="fileUpload" />
+                     <label for="fileUpload" class="btn btn-sm btn-primary">
+                        <i class="bi bi-cloud-upload"></i> Upload Files
+                    </label>
+                </div>
+            </div>
+            
+            <div class="p-3">
+                @if (SelectedBucket == null)
+                {
+                    <div class="alert alert-info">Select a bucket to view files.</div>
+                }
+                else if (Files == null)
+                {
+                     <div class="text-center p-5">
+                        <div class="spinner-border text-secondary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                }
+                else if (Files.Count == 0)
+                {
+                    <div class="alert alert-warning">No files found in this bucket.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Size</th>
+                                    <th>Last Modified</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var file in Files)
+                                {
+                                    <tr>
+                                        <td style="max-width: 30rem;">
+                                            <div class="d-flex align-items-center gap-2" title="@file.Name">
+                                                @if (file.Name.EndsWith("/"))
+                                                {
+                                                    <i class="bi bi-folder-fill text-warning flex-shrink-0"></i>
+                                                }
+                                                else
+                                                {
+                                                    <i class="bi bi-file-earmark-text text-secondary flex-shrink-0"></i>
+                                                }
+                                                <span class="fw-medium text-truncate">@file.Name.TrimEnd('/')</span>
+                                            </div>
+                                        </td>
+                                        <td>@FormatSize(file.Size)</td>
+                                        <td>@file.LastModified?.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>
+                                            <div class="d-flex gap-2">
+                                                @if (!file.Name.EndsWith("/"))
+                                                {
+                                                    <button class="btn btn-sm btn-outline-secondary" 
+                                                            @onclick="() => ViewFile(file.Name)">
+                                                        <i class="bi bi-eye"></i> View
+                                                    </button>
+                                                    <a href="https://localhost:5000/api/minio/buckets/@SelectedBucket/files/@file.Name/download" 
+                                                       class="btn btn-sm btn-outline-primary"
+                                                       target="_blank">
+                                                        <i class="bi bi-download"></i> Download
+                                                    </a>
+                                                     <button class="btn btn-sm btn-outline-info" 
+                                                            @onclick="() => GetShareableLink(file.Name)">
+                                                        <i class="bi bi-link-45deg"></i> Link
+                                                    </button>
+                                                }
+                                                 <button class="btn btn-sm btn-outline-warning" 
+                                                        @onclick="() => OpenRenameFileModal(file.Name)">
+                                                    <i class="bi bi-pencil"></i> Edit
+                                                </button>
+                                                 <button class="btn btn-sm btn-outline-danger" 
+                                                        @onclick="() => DeleteFile(file.Name)">
+                                                    <i class="bi bi-trash"></i> Delete
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (ShowCreateModal)
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create New Bucket</h5>
+                    <button type="button" class="btn-close" @onclick="() => ShowCreateModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Bucket Name</label>
+                        <input type="text" class="form-control" @bind="NewBucketName" placeholder="e.g., my-files" />
+                    </div>
+                    @if (!string.IsNullOrEmpty(ErrorMessage))
+                    {
+                        <div class="alert alert-danger">@ErrorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => ShowCreateModal = false">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="CreateBucket">Create</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowRenameModal)
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Rename Bucket</h5>
+                    <button type="button" class="btn-close" @onclick="() => ShowRenameModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Old Name: <strong>@RenameOldName</strong></label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">New Bucket Name</label>
+                        <input type="text" class="form-control" @bind="RenameNewName" placeholder="e.g., new-name" />
+                        <small class="text-warning">Warning: This will create a new bucket and move all files. It may take some time.</small>
+                    </div>
+                    @if (!string.IsNullOrEmpty(RenameErrorMessage))
+                    {
+                        <div class="alert alert-danger">@RenameErrorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => ShowRenameModal = false">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="RenameBucket">Rename</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowRenameFileModal)
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Rename File</h5>
+                    <button type="button" class="btn-close" @onclick="() => ShowRenameFileModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Old Name: <strong>@RenameFileOldName</strong></label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">New File Name</label>
+                        <input type="text" class="form-control" @bind="RenameFileNewName" placeholder="e.g., file_v2.jpg" />
+                    </div>
+                    @if (!string.IsNullOrEmpty(RenameFileErrorMessage))
+                    {
+                        <div class="alert alert-danger">@RenameFileErrorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => ShowRenameFileModal = false">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="RenameFile">Rename</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowCreateFolderModal)
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create New Folder</h5>
+                    <button type="button" class="btn-close" @onclick="() => ShowCreateFolderModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Folder Name</label>
+                        <input type="text" class="form-control" @bind="NewFolderName" placeholder="e.g., Documents" />
+                    </div>
+                    @if (!string.IsNullOrEmpty(CreateFolderErrorMessage))
+                    {
+                        <div class="alert alert-danger">@CreateFolderErrorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => ShowCreateFolderModal = false">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="CreateFolder">Create</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(shareableLink))
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Shareable Link</h5>
+                    <button type="button" class="btn-close" @onclick="() => shareableLink = null"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="input-group">
+                        <input type="text" class="form-control" value="@shareableLink" readonly />
+                        <button class="btn btn-outline-secondary" @onclick="CopyToClipboard">
+                            <i class="bi bi-clipboard"></i> Copy
+                        </button>
+                    </div>
+                    <small class="text-muted">Link expires in 1 hour (presigned).</small>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(previewUrl))
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.8);" tabindex="-1" @onclick="ClosePreview">
+        <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 95vw; height: 90vh;" @onclick:stopPropagation="true">
+            <div class="modal-content h-100 d-flex flex-column">
+                <div class="modal-header flex-shrink-0">
+                    <h5 class="modal-title text-truncate" style="max-width: 90%;">@previewFileName</h5>
+                    <button type="button" class="btn-close" @onclick="ClosePreview"></button>
+                </div>
+                <div class="modal-body p-0 d-flex flex-column bg-light" style="flex-grow: 1; overflow: hidden;">
+                     @if (IsImage(previewFileName))
+                     {
+                         <div id="image-preview-container" 
+                              class="position-relative h-100 w-100 d-flex justify-content-center align-items-center bg-dark"
+                              style="overflow: hidden; cursor: @(isDragging ? "grabbing" : (imgScale > 1 ? "grab" : "default"));"
+                              @onmousedown="StartDrag"
+                              @onmousemove="OnDrag"
+                              @onmouseup="EndDrag"
+                              @onmouseleave="EndDrag">
+                             
+                             <img src="@previewUrl" 
+                                  class="img-fluid" 
+                                  style="transform: translate(@(imgX)px, @(imgY)px) scale(@imgScale); 
+                                         max-height: 100%; max-width: 100%; object-fit: contain; 
+                                         transition: @(isDragging ? "none" : "transform 0.1s linear");" 
+                                  draggable="false" />
+
+                             <!-- Image Controls Toolbar -->
+                             <div class="position-absolute bottom-0 start-50 translate-middle-x mb-3 d-flex gap-2 p-2 rounded shadow" 
+                                  style="background: rgba(255, 255, 255, 0.9); z-index: 1000;"
+                                  @onclick:stopPropagation="true" 
+                                  @onmousedown:stopPropagation="true">
+                                  
+                                 <button class="btn btn-sm btn-outline-dark" @onclick="ZoomIn" title="Zoom In">
+                                     <i class="bi bi-zoom-in"></i>
+                                 </button>
+                                 <button class="btn btn-sm btn-outline-dark" @onclick="ZoomOut" title="Zoom Out">
+                                     <i class="bi bi-zoom-out"></i>
+                                 </button>
+                                 <button class="btn btn-sm btn-outline-dark" @onclick="ResetZoom" title="Reset">
+                                     <i class="bi bi-arrow-counterclockwise"></i>
+                                 </button>
+                                 <button class="btn btn-sm btn-outline-dark" @onclick="ToggleFullscreen" title="Fullscreen">
+                                     <i class="bi bi-arrows-fullscreen"></i>
+                                 </button>
+                             </div>
+                         </div>
+                     }
+                     else if (IsPdf(previewFileName))
+                     {
+                         <iframe src="@previewUrl" class="w-100 h-100 border-0"></iframe>
+                     }
+                     else if (IsVideo(previewFileName))
+                     {
+                         <div class="d-flex justify-content-center align-items-center h-100 w-100" style="background-color: black;">
+                             <video controls style="width: 100%; height: 100%;">
+                                 <source src="@previewUrl" type="video/mp4">
+                                 Your browser does not support the video tag.
+                             </video>
+                         </div>
+                     }
+                     else if (IsDocx(previewFileName))
+                     {
+                         <div id="docx-container" class="w-100 h-100 bg-white" style="overflow-y: auto;">
+                             <div class="d-flex justify-content-center align-items-center h-100">
+                                 <div class="spinner-border text-primary" role="status"></div>
+                             </div>
+                         </div>
+                     }
+                     else if (IsXlsx(previewFileName))
+                     {
+                         <div id="xlsx-container" class="w-100 h-100 bg-white p-3" style="overflow: auto;">
+                             <div class="d-flex justify-content-center align-items-center h-100">
+                                 <div class="spinner-border text-primary" role="status"></div>
+                             </div>
+                         </div>
+                     }
+                     else
+                     {
+                         <div class="d-flex flex-column justify-content-center align-items-center h-100 w-100">
+                             <i class="bi bi-file-earmark-text display-1 text-muted"></i>
+                             <p class="mt-3">No preview available for this file type.</p>
+                             <a href="@previewUrl" target="_blank" class="btn btn-primary">Download to View</a>
+                         </div>
+                     }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<BucketDto>? Buckets;
+    private List<FileDto>? Files;
+    private string? SelectedBucket;
+    private string? shareableLink;
+    private string? previewUrl;
+    private string? previewFileName;
+    
+    // Create Modal State
+    private bool ShowCreateModal = false;
+    private string NewBucketName = "";
+    private string ErrorMessage = "";
+
+    // Rename Modal State
+    private bool ShowRenameModal = false;
+    private string RenameOldName = "";
+    private string RenameNewName = "";
+    private string RenameErrorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBuckets();
+    }
+
+    private async Task LoadBuckets()
+    {
+        try 
+        {
+            Buckets = await MinioService.GetBucketsAsync();
+            if (Buckets.Any() && string.IsNullOrEmpty(SelectedBucket))
+            {
+                await SelectBucket(Buckets.First().Name);
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Error loading buckets: {ex.Message}");
+            Console.WriteLine($"Error loading buckets: {ex.Message}");
+        }
+    }
+
+    private async Task SelectBucket(string bucketName)
+    {
+        SelectedBucket = bucketName;
+        Files = null;
+        StateHasChanged();
+        try
+        {
+            Files = await MinioService.GetFilesAsync(bucketName);
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Error loading files: {ex.Message}");
+            Console.WriteLine($"Error loading files: {ex.Message}");
+            Files = new List<FileDto>();
+        }
+    }
+
+    private async Task CreateBucket()
+    {
+        ErrorMessage = "";
+        if (string.IsNullOrWhiteSpace(NewBucketName))
+        {
+            ErrorMessage = "Bucket name is required.";
+            return;
+        }
+
+        try
+        {
+            await MinioService.CreateBucketAsync(NewBucketName);
+            ShowCreateModal = false;
+            NewBucketName = "";
+            ToastService.ShowSuccess($"Bucket '{NewBucketName}' created successfully.");
+            await LoadBuckets();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Error creating bucket. Ensure name is valid (lowercase, no spaces). " + ex.Message;
+        }
+    }
+
+    private void OpenRenameModal(string bucketName)
+    {
+        RenameOldName = bucketName;
+        RenameNewName = bucketName;
+        RenameErrorMessage = "";
+        ShowRenameModal = true;
+    }
+
+    private async Task RenameBucket()
+    {
+        RenameErrorMessage = "";
+        if (string.IsNullOrWhiteSpace(RenameNewName))
+        {
+            RenameErrorMessage = "New name is required.";
+            return;
+        }
+        
+        if (RenameNewName == RenameOldName)
+        {
+             ShowRenameModal = false;
+             return;
+        }
+
+        try
+        {
+            await MinioService.RenameBucketAsync(RenameOldName, RenameNewName);
+            ShowRenameModal = false;
+            
+            ToastService.ShowSuccess($"Bucket renamed to '{RenameNewName}'.");
+
+            // If we renamed the currently selected bucket, switch to new one
+            if (SelectedBucket == RenameOldName)
+            {
+                SelectedBucket = RenameNewName;
+            }
+            
+            await LoadBuckets();
+            // Refresh files of new bucket
+            await SelectBucket(RenameNewName!);
+        }
+        catch (Exception ex)
+        {
+            RenameErrorMessage = "Error renaming bucket: " + ex.Message;
+        }
+    }
+
+    private async Task DeleteBucket(string bucketName)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to delete bucket '{bucketName}'? This action cannot be undone.");
+        if (!confirmed) return;
+
+        try
+        {
+            await MinioService.DeleteBucketAsync(bucketName);
+            ToastService.ShowSuccess($"Bucket '{bucketName}' deleted successfully.");
+            if (SelectedBucket == bucketName) SelectedBucket = null;
+            await LoadBuckets();
+        }
+        catch (Exception ex)
+        {
+             ToastService.ShowError($"Could not delete bucket. It might not be empty. {ex.Message}");
+        }
+    }
+
+    private async Task UploadMultipleFiles(InputFileChangeEventArgs e)
+    {
+        if (string.IsNullOrEmpty(SelectedBucket)) return;
+        
+        // Limit file size if needed, e.g., 50MB
+        long maxFileSize = 50 * 1024 * 1024; 
+        
+        try
+        {
+            var files = e.GetMultipleFiles(maximumFileCount: 100); // Allow up to 100 files at once
+            int successCount = 0;
+            int failCount = 0;
+
+            foreach (var file in files)
+            {
+                try 
+                {
+                    await MinioService.UploadFileAsync(SelectedBucket, file);
+                    successCount++;
+                }
+                catch(Exception fileEx)
+                {
+                    failCount++;
+                    Console.WriteLine($"Failed to upload {file.Name}: {fileEx.Message}");
+                }
+            }
+            
+            if (successCount > 0)
+            {
+                ToastService.ShowSuccess($"Successfully uploaded {successCount} files.");
+            }
+            if (failCount > 0)
+            {
+                ToastService.ShowWarning($"Failed to upload {failCount} files.");
+            }
+            
+            await SelectBucket(SelectedBucket); // Refresh list
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Upload failed: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteFile(string fileName)
+    {
+        if (string.IsNullOrEmpty(SelectedBucket)) return;
+
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to delete file '{fileName}'?");
+        if (!confirmed) return;
+
+        try
+        {
+            await MinioService.DeleteFileAsync(SelectedBucket, fileName);
+            ToastService.ShowSuccess($"File '{fileName}' deleted successfully.");
+            await SelectBucket(SelectedBucket); // Refresh list
+        }
+        catch (Exception ex)
+        {
+             ToastService.ShowError($"Delete failed: {ex.Message}");
+        }
+    }
+
+    // Create Folder Modal State
+    private bool ShowCreateFolderModal = false;
+    private string NewFolderName = "";
+    private string CreateFolderErrorMessage = "";
+
+    private async Task CreateFolder()
+    {
+        if (string.IsNullOrEmpty(SelectedBucket)) return;
+
+        CreateFolderErrorMessage = "";
+        if (string.IsNullOrWhiteSpace(NewFolderName))
+        {
+            CreateFolderErrorMessage = "Folder name is required.";
+            return;
+        }
+
+        try
+        {
+            await MinioService.CreateFolderAsync(SelectedBucket, NewFolderName);
+            ShowCreateFolderModal = false;
+            NewFolderName = "";
+            ToastService.ShowSuccess($"Folder created.");
+            await SelectBucket(SelectedBucket);
+        }
+        catch (Exception ex)
+        {
+            CreateFolderErrorMessage = "Error creating folder: " + ex.Message;
+        }
+    }
+
+    // Rename File Modal State
+    private bool ShowRenameFileModal = false;
+    private string RenameFileOldName = "";
+    private string RenameFileNewName = "";
+    private string RenameFileErrorMessage = "";
+
+    private void OpenRenameFileModal(string fileName)
+    {
+        RenameFileOldName = fileName;
+        RenameFileNewName = fileName;
+        RenameFileErrorMessage = "";
+        ShowRenameFileModal = true;
+    }
+
+    private async Task RenameFile()
+    {
+        if (string.IsNullOrEmpty(SelectedBucket)) return;
+        
+        RenameFileErrorMessage = "";
+        if (string.IsNullOrWhiteSpace(RenameFileNewName))
+        {
+            RenameFileErrorMessage = "New file name is required.";
+            return;
+        }
+
+        if (RenameFileNewName == RenameFileOldName)
+        {
+            ShowRenameFileModal = false;
+            return;
+        }
+
+        try
+        {
+            await MinioService.RenameFileAsync(SelectedBucket, RenameFileOldName, RenameFileNewName);
+            ShowRenameFileModal = false;
+            ToastService.ShowSuccess($"File renamed to '{RenameFileNewName}'.");
+            await SelectBucket(SelectedBucket); // Refresh list
+        }
+        catch (Exception ex)
+        {
+            RenameFileErrorMessage = "Error renaming file: " + ex.Message;
+        }
+    }
+
+    private string FormatSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB", "TB" };
+        int order = 0;
+        double len = bytes;
+        while (len >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            len = len / 1024;
+        }
+        return $"{len:0.##} {sizes[order]}";
+    }
+
+    private async Task GetShareableLink(string fileName)
+    {
+        if (string.IsNullOrEmpty(SelectedBucket)) return;
+        try 
+        {
+            shareableLink = await MinioService.GetPresignedUrlAsync(SelectedBucket, fileName);
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Could not get link: {ex.Message}");
+        }
+    }
+
+    private async Task CopyToClipboard()
+    {
+        if (!string.IsNullOrEmpty(shareableLink))
+        {
+            await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", shareableLink);
+            ToastService.ShowSuccess("Copied to clipboard!");
+        }
+    }
+
+    private async Task ViewFile(string fileName)
+    {
+        if (string.IsNullOrEmpty(SelectedBucket)) return;
+        try 
+        {
+            previewFileName = fileName;
+            previewUrl = MinioService.GetPreviewUrl(SelectedBucket, fileName);
+            ResetZoom();
+            StateHasChanged();
+
+            if (IsDocx(fileName))
+            {
+                // Give time for DOM to render the container
+                await Task.Delay(100);
+                await JSRuntime.InvokeVoidAsync("renderDocx", "docx-container", previewUrl);
+            }
+            else if (IsXlsx(fileName))
+            {
+                // Give time for DOM to render the container
+                await Task.Delay(100);
+                await JSRuntime.InvokeVoidAsync("renderXlsx", "xlsx-container", previewUrl);
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Could not load preview: {ex.Message}");
+        }
+    }
+
+    private void ClosePreview()
+    {
+        previewUrl = null;
+        previewFileName = null;
+    }
+
+    private bool IsImage(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        var ext = Path.GetExtension(fileName).ToLower();
+        return new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg" }.Contains(ext);
+    }
+    
+    private bool IsPdf(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        return fileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool IsVideo(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        var ext = Path.GetExtension(fileName).ToLower();
+        return new[] { ".mp4", ".webm", ".ogg", ".mov" }.Contains(ext);
+    }
+
+    private bool IsDocx(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        var ext = Path.GetExtension(fileName).ToLower();
+        return new[] { ".docx", ".doc" }.Contains(ext);
+    }
+
+    private bool IsXlsx(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        var ext = Path.GetExtension(fileName).ToLower();
+        return new[] { ".xlsx", ".xls", ".csv" }.Contains(ext);
+    }
+
+    // Image Zoom & Pan State
+    private double imgScale = 1;
+    private double imgX = 0;
+    private double imgY = 0;
+    private bool isDragging = false;
+    private double startX, startY;
+
+    private void ZoomIn() => imgScale = Math.Min(imgScale * 1.2, 5.0); // Max zoom 5x
+    private void ZoomOut() => imgScale = Math.Max(imgScale / 1.2, 0.5); // Min zoom 0.5x
+
+    private void ResetZoom() 
+    {
+        imgScale = 1;
+        imgX = 0;
+        imgY = 0;
+    }
+    
+    private async Task ToggleFullscreen()
+    {
+        await JSRuntime.InvokeVoidAsync("toggleFullscreen", "image-preview-container");
+    }
+
+    private void StartDrag(MouseEventArgs e)
+    {
+        // Allow dragging if zoomed in or even if not (to adjust position if desired)
+        if (imgScale > 1) 
+        {
+            isDragging = true;
+            startX = e.ClientX - imgX;
+            startY = e.ClientY - imgY;
+        }
+    }
+
+    private void OnDrag(MouseEventArgs e)
+    {
+        if (isDragging)
+        {
+            imgX = e.ClientX - startX;
+            imgY = e.ClientY - startY;
+        }
+    }
+
+    private void EndDrag()
+    {
+        isDragging = false;
+    }
+}

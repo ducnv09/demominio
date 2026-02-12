@@ -1,0 +1,14 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  DemoDoiTuong.Shared -> C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong.Shared\bin\Debug\net8.0\DemoDoiTuong.Shared.dll
+C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\Pages\DoiTuong.razor(125,84): error RZ2005: The 'page' directive must appear at the start of the line. [C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\DemoDoiTuong.csproj]
+C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\Pages\DoiTuong.razor(125,88): error RZ1011: The 'page' directives value(s) must be separated by whitespace. [C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\DemoDoiTuong.csproj]
+
+Build FAILED.
+
+C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\Pages\DoiTuong.razor(125,84): error RZ2005: The 'page' directive must appear at the start of the line. [C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\DemoDoiTuong.csproj]
+C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\Pages\DoiTuong.razor(125,88): error RZ1011: The 'page' directives value(s) must be separated by whitespace. [C:\o_d\code\c#\TEDU-blazor\todolist\DemoDoiTuongClient\DemoDoiTuong\DemoDoiTuong.csproj]
+    0 Warning(s)
+    2 Error(s)
+
+Time Elapsed 00:00:01.95
